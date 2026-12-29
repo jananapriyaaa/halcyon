@@ -16,6 +16,16 @@ const scoreDisplay = document.getElementById("scoreDisplay");
 const comboDisplay = document.getElementById("comboDisplay");
 const timerDisplay = document.getElementById("timerDisplay");
 const warningBar = document.getElementById("warningBar");
+const levelDisplay = document.getElementById("levelDisplay");
+const levelTransitionOverlay = document.getElementById("levelTransitionOverlay");
+const transitionTitle = document.getElementById("transitionTitle");
+const transitionSummary = document.getElementById("transitionSummary");
+const transitionStats = document.getElementById("transitionStats");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
+const replayLevelBtn = document.getElementById("replayLevelBtn");
+
+let currentLevel = 1;
+let transitionShown = false;
 
 const scene = new GameScene();
 
@@ -37,6 +47,27 @@ const engine = new GameEngine(canvas, {
     if (timerDisplay) {
       timerDisplay.textContent = `${scene.timeLeft.toFixed(1)}s`;
       timerDisplay.classList.toggle("timer-low", scene.timeLeft <= 10 && !scene.sequenceComplete);
+    }
+
+    if (scene.sequenceComplete && !transitionShown && levelTransitionOverlay) {
+      transitionShown = true;
+      if (transitionTitle) {
+        transitionTitle.textContent = currentLevel === 1 ? "Level 1 Complete!" : "Level 2 Complete!";
+      }
+      if (transitionSummary) {
+        transitionSummary.textContent =
+          currentLevel === 1
+            ? "All 3 shaft measurements complete. Level 2 — Deep Tide Survey is unlocked!"
+            : "All elevation measurements stabilized. Coastal survey complete!";
+      }
+      if (transitionStats) {
+        const passLabel = scene.cleanPass ? "Clean Pass" : "Completed";
+        transitionStats.textContent = `Score: ${scene.score} pts · Time Left: ${scene.timeLeft.toFixed(1)}s · ${passLabel}`;
+      }
+      if (nextLevelBtn) {
+        nextLevelBtn.textContent = currentLevel === 1 ? "Start Level 2" : "Play Again";
+      }
+      levelTransitionOverlay.classList.remove("hidden");
     }
 
     if (warningBar) {
@@ -80,9 +111,37 @@ togglePauseBtn.addEventListener("click", () => {
 });
 
 resetBtn.addEventListener("click", () => {
+  transitionShown = false;
+  if (levelTransitionOverlay) levelTransitionOverlay.classList.add("hidden");
   scene.reset();
   engine.render();
 });
+
+if (nextLevelBtn) {
+  nextLevelBtn.addEventListener("click", () => {
+    currentLevel = currentLevel === 1 ? 2 : 1;
+    transitionShown = false;
+    if (levelTransitionOverlay) levelTransitionOverlay.classList.add("hidden");
+    if (levelDisplay) {
+      levelDisplay.textContent = currentLevel === 1 ? "Lvl 1 · Coastal Survey" : "Lvl 2 · Deep Tide Survey";
+    }
+    scene.reset();
+    if (currentLevel === 2) {
+      scene.timeLeft = 40.0;
+      scene.pressureFluctuation.timer = 4.0;
+    }
+    engine.render();
+  });
+}
+
+if (replayLevelBtn) {
+  replayLevelBtn.addEventListener("click", () => {
+    transitionShown = false;
+    if (levelTransitionOverlay) levelTransitionOverlay.classList.add("hidden");
+    scene.reset();
+    engine.render();
+  });
+}
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && engine.state !== "idle") {

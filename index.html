@@ -15,8 +15,8 @@
         <span class="level-badge" id="levelDisplay">Lvl 1 · Coastal Survey</span>
       </div>
       <div class="hud-stats">
-        <span id="nodesDisplay">Nodes: 0/3</span>
-        <span id="pressureDisplay">Pressure: 8%</span>
+        <span id="nodesDisplay">Nodes: 0/2</span>
+        <span id="pressureDisplay">Pressure: 10%</span>
         <span id="progressDisplay">Progress: 0%</span>
         <span id="scoreDisplay">0 pts</span>
         <span id="comboDisplay">x1</span>
@@ -35,12 +35,24 @@
         <div class="overlay" id="startOverlay">
           <div class="overlay-card">
             <h2>Level 1 · Coastal Survey</h2>
-            <p>Activate hypsometer nodes <strong>1 → 2 → 3</strong> in order to boil the barometric tubes and measure elevation across the vertical shafts before time runs out.</p>
+            <p>Activate hypsometer nodes <strong>1 → 2</strong> in order to boil the barometric tubes and measure elevation across all 3 vertical shafts before time runs out.</p>
             <p class="instructions">
               <kbd>WASD</kbd> / <kbd>Arrows</kbd> or Click/Drag: Move · <kbd>Shift</kbd>: Boost · <kbd>E</kbd>: Activate Node / Interact
             </p>
             <p class="instructions">Keep your sequence clean to build combo multipliers and earn countdown time bonuses.</p>
             <button type="button" class="btn btn-primary" id="startBtn">Start Survey</button>
+          </div>
+        </div>
+
+        <div class="overlay hidden" id="levelTransitionOverlay">
+          <div class="overlay-card">
+            <h2 id="transitionTitle">Level 1 Complete!</h2>
+            <p id="transitionSummary">All 3 vertical shaft measurements recorded. Level 2 is now unlocked.</p>
+            <p class="instructions" id="transitionStats">Score: 0 pts</p>
+            <div style="display:flex; gap:0.6rem; justify-content:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" id="nextLevelBtn">Start Level 2</button>
+              <button type="button" class="btn" id="replayLevelBtn">Replay Level 1</button>
+            </div>
           </div>
         </div>
       </div>
