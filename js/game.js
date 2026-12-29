@@ -8,6 +8,12 @@ import { ObstacleManager } from "./obstacles.js";
  */
 export class GameScene {
   constructor() {
+    this.level = 1;
+    this.reset();
+  }
+
+  loadLevel(level = 1) {
+    this.level = level;
     this.reset();
   }
 
@@ -159,19 +165,58 @@ export class GameScene {
 
     // Temporary pressure fluctuation obstacle timer
     this.pressureFluctuation = {
-      timer: 6.0, // seconds until next fluctuation
-      duration: 0, // > 0 while active
+      timer: this.level === 2 ? 4.0 : 6.0,
+      duration: 0,
       strength: 0,
     };
+
+    // Level 2 challenging environment: 3 hypsometer nodes, 5 shafts, moon-tide eddies,
+    // directional water currents, and temporarily blocked shafts.
+    if (this.level === 2) {
+      const makeBubbles = () =>
+        Array.from({ length: 10 }, (_, i) => ({
+          y: i * 8,
+          xOffset: ((i % 3) - 1) * 4,
+          r: 1.5 + (i % 3) * 0.7,
+          speed: 24 + (i % 4) * 10,
+        }));
+
+      this.hypsometers = [
+        { id: 1, label: "H-1", x: 210, y: 488, nodeX: 210, nodeY: 422, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 0, errorFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 2, label: "H-2", x: 640, y: 472, nodeX: 640, nodeY: 406, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 1.1, errorFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 3, label: "H-3", x: 1055, y: 482, nodeX: 1055, nodeY: 416, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 2.2, errorFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+      ];
+
+      this.measurementShafts = [
+        { id: 1, x: 210, baseY: 422, targetHeight: 10.2, measured: 0, active: false, blocked: false, blockTimer: 1.5 },
+        { id: 2, x: 425, baseY: 430, targetHeight: 14.8, measured: 0, active: false, blocked: false, blockTimer: 3.0 },
+        { id: 3, x: 640, baseY: 406, targetHeight: 19.4, measured: 0, active: false, blocked: false, blockTimer: 4.2 },
+        { id: 4, x: 850, baseY: 428, targetHeight: 23.6, measured: 0, active: false, blocked: false, blockTimer: 2.4 },
+        { id: 5, x: 1055, baseY: 416, targetHeight: 28.2, measured: 0, active: false, blocked: false, blockTimer: 3.8 },
+      ];
+
+      this.eddies = [
+        { x: 420, y: 315, baseX: 420, rangeX: 110, speed: 68, dir: 1, r: 44, phase: 0 },
+        { x: 840, y: 350, baseX: 840, rangeX: 120, speed: 78, dir: -1, r: 48, phase: 1.8 },
+      ];
+
+      this.currents = [
+        { x: 260, y: 270, w: 300, h: 48, forceX: 145 },
+        { x: 700, y: 370, w: 320, h: 48, forceX: -155 },
+      ];
+    } else {
+      this.eddies = [];
+      this.currents = [];
+    }
 
     // Elevation measurement, combo scoring & countdown timer
     this.score = 0;
     this.combo = 0;
     this.cleanPass = true;
-    this.timeLeft = 45.0;
+    this.timeLeft = this.level === 2 ? 40.0 : 45.0;
     this.roundOver = false;
-    this.elevationTargets = [12.4, 24.8];
-    this.measuredHeights = [0, 0];
+    this.elevationTargets = this.level === 2 ? [10.2, 19.4, 28.2] : [12.4, 24.8];
+    this.measuredHeights = this.elevationTargets.map(() => 0);
     this.floatingTexts = [];
 
     // Reusable obstacle system (patrolling sea mines & erupting steam geysers)
@@ -665,13 +710,52 @@ export class GameScene {
       pf.strength = 0;
     }
 
-    // Update the three vertical measurement shafts
-    this.measurementShafts[0].active = this.hypsometers[0].activated;
-    this.measurementShafts[1].active = this.sequenceComplete || this.hypsometers[0].activated;
-    this.measurementShafts[2].active = this.hypsometers[1].activated;
+    // Update the vertical measurement shafts & Level 2 blocked-shaft cycles
+    if (this.level === 2) {
+      this.measurementShafts[0].active = this.hypsometers[0].activated;
+      this.measurementShafts[1].active = this.hypsometers[0].activated;
+      this.measurementShafts[2].active = this.hypsometers[1].activated;
+      this.measurementShafts[3].active = this.hypsometers[1].activated;
+      this.measurementShafts[4].active = this.hypsometers[2].activated;
+      for (const shaft of this.measurementShafts) {
+        shaft.blockTimer -= dt;
+        if (shaft.blockTimer <= 0) {
+          shaft.blocked = !shaft.blocked;
+          shaft.blockTimer = shaft.blocked ? 2.4 : 4.2;
+        }
+      }
+    } else {
+      this.measurementShafts[0].active = this.hypsometers[0].activated;
+      this.measurementShafts[1].active = this.sequenceComplete || this.hypsometers[0].activated;
+      this.measurementShafts[2].active = this.hypsometers[1].activated;
+    }
     for (const shaft of this.measurementShafts) {
-      const target = shaft.active ? shaft.targetHeight : 0;
+      const target = shaft.active && !shaft.blocked ? shaft.targetHeight : 0;
       shaft.measured += (target - shaft.measured) * Math.min(1, dt * 3.0);
+    }
+
+    // Update Level 2 directional water currents
+    for (const cur of this.currents) {
+      if (p.x >= cur.x && p.x <= cur.x + cur.w && p.y >= cur.y && p.y <= cur.y + cur.h) {
+        p.vx += cur.forceX * dt * 2.2;
+      }
+    }
+
+    // Update Level 2 moving moon-tide eddies (swirling pull vortex)
+    for (const eddy of this.eddies) {
+      eddy.phase += dt * 4.5;
+      eddy.x += eddy.dir * eddy.speed * dt;
+      if (eddy.x > eddy.baseX + eddy.rangeX) eddy.dir = -1;
+      if (eddy.x < eddy.baseX - eddy.rangeX) eddy.dir = 1;
+
+      const dx = eddy.x - p.x;
+      const dy = eddy.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < eddy.r * 2.1 && dist > 6) {
+        const pull = (1 - dist / (eddy.r * 2.1)) * 260;
+        p.vx += (dx / dist) * pull * dt;
+        p.vy += (dy / dist) * pull * dt;
+      }
     }
 
     // Update hypsometer machines (pressure, boiling bubbles, steam, error flash)
@@ -1098,9 +1182,63 @@ export class GameScene {
       ctx.restore();
     }
 
-    // Three vertical measurement shafts (with live elevation readouts)
+    // Level 2 directional water currents
+    for (const cur of this.currents) {
+      ctx.save();
+      ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.38)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(cur.x, cur.y, cur.w, cur.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      const dir = Math.sign(cur.forceX);
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.65)";
+      ctx.lineWidth = 2;
+      const flow = ((this.time * 90) % 44) * dir;
+      for (let cx = cur.x + 28; cx < cur.x + cur.w - 20; cx += 44) {
+        const ax = cur.x + ((cx - cur.x + flow + cur.w) % cur.w);
+        const ay = cur.y + cur.h * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(ax - 6 * dir, ay - 7);
+        ctx.lineTo(ax + 6 * dir, ay);
+        ctx.lineTo(ax - 6 * dir, ay + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Level 2 moving moon-tide eddies
+    for (const eddy of this.eddies) {
+      ctx.save();
+      ctx.translate(eddy.x, eddy.y);
+      ctx.rotate(eddy.phase);
+      for (let ring = 0; ring < 3; ring++) {
+        ctx.strokeStyle = `rgba(186, 230, 253, ${0.5 - ring * 0.12})`;
+        ctx.lineWidth = 2.5 - ring * 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, eddy.r - ring * 11, ring * 1.1, ring * 1.1 + Math.PI * 1.35);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Vertical measurement shafts (with live elevation readouts & blocked-shaft gates)
     for (const shaft of this.measurementShafts) {
-      if (shaft.active && shaft.measured > 0.2) {
+      if (shaft.blocked) {
+        ctx.save();
+        ctx.fillStyle = "rgba(248, 113, 113, 0.25)";
+        ctx.strokeStyle = "rgba(248, 113, 113, 0.8)";
+        ctx.lineWidth = 2;
+        ctx.fillRect(shaft.x - 18, shaft.baseY - 120, 36, 90);
+        ctx.strokeRect(shaft.x - 18, shaft.baseY - 120, 36, 90);
+        ctx.fillStyle = "#fee2e2";
+        ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("BLOCKED", shaft.x, shaft.baseY - 72);
+        ctx.restore();
+      } else if (shaft.active && shaft.measured > 0.2) {
         const beamH = (shaft.measured / shaft.targetHeight) * 230;
         const topY = shaft.baseY - beamH;
         const beamGrad = ctx.createLinearGradient(shaft.x, shaft.baseY, shaft.x, topY);

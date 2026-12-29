@@ -125,11 +125,7 @@ if (nextLevelBtn) {
     if (levelDisplay) {
       levelDisplay.textContent = currentLevel === 1 ? "Lvl 1 · Coastal Survey" : "Lvl 2 · Deep Tide Survey";
     }
-    scene.reset();
-    if (currentLevel === 2) {
-      scene.timeLeft = 40.0;
-      scene.pressureFluctuation.timer = 4.0;
-    }
+    scene.loadLevel(currentLevel);
     engine.render();
   });
 }
