@@ -3,7 +3,7 @@
  * warning animations, gameplay effects, cooldowns, and reset support.
  */
 
-export class Obstacle {
+class Obstacle {
   /**
    * @param {Object} opts
    * @param {string} opts.id
@@ -238,7 +238,7 @@ export class Obstacle {
   }
 }
 
-export class ObstacleManager {
+class ObstacleManager {
   constructor(configs = []) {
     this.obstacles = configs.map((cfg) => new Obstacle(cfg));
   }

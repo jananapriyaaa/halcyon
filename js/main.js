@@ -1,6 +1,3 @@
-import { GameEngine } from "./engine.js";
-import { GameScene } from "./game.js";
-
 const canvas = document.getElementById("gameCanvas");
 const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");

@@ -1,12 +1,9 @@
-import { CONFIG } from "./config.js";
-import { ObstacleManager } from "./obstacles.js";
-
 /**
  * 2D Coastal Environment scene with sky, ocean-themed background,
  * vertical light shafts, animated layered water, rocky ledges,
  * tidepools, and interactive environmental elements.
  */
-export class GameScene {
+class GameScene {
   constructor() {
     this.level = 1;
     this.reset();

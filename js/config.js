@@ -1,4 +1,4 @@
-export const CONFIG = {
+const CONFIG = {
   // Logical coordinate space for consistent gameplay across screen sizes
   logicalWidth: 1280,
   logicalHeight: 720,

@@ -1,6 +1,4 @@
-import { CONFIG } from "./config.js";
-
-export class GameEngine {
+class GameEngine {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {Object} hooks
