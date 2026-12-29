@@ -8,8 +8,17 @@ export const CONFIG = {
 
   // Demo player settings
   player: {
-    radius: 22,
-    speed: 380,
-    color: "#38bdf8",
+    radius: 16,
+    speed: 340,
+    color: "#e0f2fe",
+  },
+
+  // Coastal environment settings
+  environment: {
+    horizonY: 255,
+    waterBaseY: 365,
+    shaftCount: 6,
+    birdCount: 5,
+    bubbleCount: 18,
   },
 };
