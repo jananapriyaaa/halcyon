@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Halcyon — HTML5 Canvas Game</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="hud-brand">
+        <span class="dot" id="statusDot"></span>
+        <h1>Halcyon</h1>
+      </div>
+      <div class="hud-stats">
+        <span id="fpsDisplay">0 FPS</span>
+        <span id="stateDisplay">Idle</span>
+      </div>
+    </header>
+
+    <main class="stage-wrapper">
+      <div class="canvas-frame" id="canvasFrame">
+        <canvas id="gameCanvas" aria-label="Game Canvas"></canvas>
+
+        <div class="overlay" id="startOverlay">
+          <div class="overlay-card">
+            <h2>Ready to Play</h2>
+            <p>Use <kbd>WASD</kbd> / <kbd>Arrows</kbd> or drag/touch on the canvas to move.</p>
+            <button type="button" class="btn btn-primary" id="startBtn">Start Game</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls">
+      <button type="button" class="btn" id="togglePauseBtn" disabled>Pause</button>
+      <button type="button" class="btn" id="resetBtn">Reset</button>
+      <span class="hint">Space: Pause / Resume</span>
+    </footer>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
