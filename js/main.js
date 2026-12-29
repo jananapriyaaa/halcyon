@@ -10,19 +10,53 @@ const fpsDisplay = document.getElementById("fpsDisplay");
 const stateDisplay = document.getElementById("stateDisplay");
 const statusDot = document.getElementById("statusDot");
 const progressDisplay = document.getElementById("progressDisplay");
+const nodesDisplay = document.getElementById("nodesDisplay");
+const pressureDisplay = document.getElementById("pressureDisplay");
 const scoreDisplay = document.getElementById("scoreDisplay");
 const comboDisplay = document.getElementById("comboDisplay");
 const timerDisplay = document.getElementById("timerDisplay");
+const warningBar = document.getElementById("warningBar");
 
 const scene = new GameScene();
 
 const engine = new GameEngine(canvas, {
   onUpdate: (dt, eng) => {
     scene.update(dt, eng);
-    if (progressDisplay) progressDisplay.textContent = `${scene.nextNodeIndex}/${scene.hypsometers.length}`;
+    const total = scene.hypsometers.length;
+    const active = scene.nextNodeIndex;
+    const pct = Math.round((active / total) * 100);
+    const avgPressure = Math.round(
+      (scene.hypsometers.reduce((sum, hm) => sum + hm.pressure, 0) / total) * 100
+    );
+
+    if (nodesDisplay) nodesDisplay.textContent = `Nodes: ${active}/${total}`;
+    if (pressureDisplay) pressureDisplay.textContent = `Pressure: ${avgPressure}%`;
+    if (progressDisplay) progressDisplay.textContent = `Progress: ${pct}%`;
     if (scoreDisplay) scoreDisplay.textContent = `${scene.score} pts`;
     if (comboDisplay) comboDisplay.textContent = `x${Math.max(1, scene.combo)}`;
-    if (timerDisplay) timerDisplay.textContent = `${scene.timeLeft.toFixed(1)}s`;
+    if (timerDisplay) {
+      timerDisplay.textContent = `${scene.timeLeft.toFixed(1)}s`;
+      timerDisplay.classList.toggle("timer-low", scene.timeLeft <= 10 && !scene.sequenceComplete);
+    }
+
+    if (warningBar) {
+      let msg = "";
+      let isDanger = false;
+      if (scene.roundOver) {
+        msg = "Time expired! Press Reset to restart Level 1.";
+        isDanger = true;
+      } else if (scene.timeLeft <= 10 && !scene.sequenceComplete) {
+        msg = `Low time warning: ${scene.timeLeft.toFixed(1)}s remaining — activate Node ${active + 1}!`;
+        isDanger = true;
+      } else if (scene.statusNotice.timer > 0 && scene.statusNotice.color === "#f59e0b") {
+        msg = scene.statusNotice.text;
+      } else if (avgPressure >= 85 && !scene.sequenceComplete) {
+        msg = "High barometric pressure — complete the final node to stabilize!";
+      }
+      warningBar.textContent = msg;
+      warningBar.classList.toggle("hidden", !msg);
+      warningBar.classList.toggle("danger", isDanger);
+    }
   },
   onRender: (ctx, eng) => scene.render(ctx, eng),
   onTelemetry: (state, fps) => {
