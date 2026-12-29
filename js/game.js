@@ -93,6 +93,86 @@ export class GameScene {
       { x: 1010, y: 575, rx: 112, ry: 36, color: "#155e75", glow: 0 },
     ];
 
+    // Interactive hypsometer machines with barometric tubes, pressure gauges & measurement nodes
+    this.hypsometers = [
+      {
+        id: 1,
+        label: "H-1",
+        x: 205,
+        y: 488,
+        nodeX: 205,
+        nodeY: 422,
+        activated: false,
+        pressure: 0.08,
+        targetPressure: 0.08,
+        heat: 0,
+        boilPhase: 0,
+        errorFlash: 0,
+        steam: [],
+        tubeBubbles: Array.from({ length: 10 }, (_, i) => ({
+          y: i * 8,
+          xOffset: (i % 3 - 1) * 4,
+          r: 1.5 + (i % 3) * 0.7,
+          speed: 22 + (i % 4) * 10,
+        })),
+      },
+      {
+        id: 2,
+        label: "H-2",
+        x: 640,
+        y: 472,
+        nodeX: 640,
+        nodeY: 406,
+        activated: false,
+        pressure: 0.08,
+        targetPressure: 0.08,
+        heat: 0,
+        boilPhase: 1.2,
+        errorFlash: 0,
+        steam: [],
+        tubeBubbles: Array.from({ length: 10 }, (_, i) => ({
+          y: i * 8,
+          xOffset: (i % 3 - 1) * 4,
+          r: 1.5 + (i % 3) * 0.7,
+          speed: 24 + (i % 4) * 10,
+        })),
+      },
+      {
+        id: 3,
+        label: "H-3",
+        x: 1055,
+        y: 482,
+        nodeX: 1055,
+        nodeY: 416,
+        activated: false,
+        pressure: 0.08,
+        targetPressure: 0.08,
+        heat: 0,
+        boilPhase: 2.4,
+        errorFlash: 0,
+        steam: [],
+        tubeBubbles: Array.from({ length: 10 }, (_, i) => ({
+          y: i * 8,
+          xOffset: (i % 3 - 1) * 4,
+          r: 1.5 + (i % 3) * 0.7,
+          speed: 26 + (i % 4) * 10,
+        })),
+      },
+    ];
+    this.nextNodeIndex = 0; // Sequence: 1 -> 2 -> 3
+    this.sequenceComplete = false;
+    this.statusNotice = { text: "", timer: 0, color: "#38bdf8" };
+
+    // Elevation measurement, combo scoring & countdown timer
+    this.score = 0;
+    this.combo = 0;
+    this.cleanPass = true;
+    this.timeLeft = 45.0;
+    this.roundOver = false;
+    this.elevationTargets = [12.4, 18.6, 24.8]; // meters per shaft
+    this.measuredHeights = [0, 0, 0];
+    this.floatingTexts = [];
+
     // Interactive kelp/anemones inside tidepools
     this.kelp = [
       { x: 250, y: 598, h: 36, phase: 0.2, bend: 0, color: "#2dd4bf" },
@@ -203,6 +283,71 @@ export class GameScene {
     if (crabDist < maxR * 1.4) {
       this.crab.vx = this.crab.x >= x ? 165 : -165;
       this.crab.scurryTimer = 1.0;
+    }
+
+    // Activate hypsometer measurement node in sequence (1 -> 2 -> 3)
+    for (let i = 0; i < this.hypsometers.length; i++) {
+      const hm = this.hypsometers[i];
+      const d = Math.hypot(x - hm.nodeX, y - hm.nodeY);
+      if (d <= maxR * 0.95 && !hm.activated) {
+        if (this.roundOver) break;
+        if (i === this.nextNodeIndex) {
+          hm.activated = true;
+          hm.targetPressure = 0.72 + i * 0.08;
+          this.nextNodeIndex += 1;
+          this.combo += 1;
+
+          const nodePoints = 150 * this.combo;
+          const timeBonus = this.cleanPass ? 5.0 : 3.0;
+          this.score += nodePoints;
+          this.timeLeft = Math.min(99, this.timeLeft + timeBonus);
+          this.floatingTexts.push({
+            x: hm.nodeX,
+            y: hm.nodeY - 26,
+            text: `+${nodePoints}  +${timeBonus.toFixed(0)}s`,
+            color: "#38bdf8",
+            life: 1.4,
+            maxLife: 1.4,
+          });
+
+          this._spawnRipple(hm.nodeX, hm.nodeY, 64);
+          this._spawnSplash(hm.nodeX, hm.y - 68, 6);
+
+          if (this.nextNodeIndex >= this.hypsometers.length) {
+            this.sequenceComplete = true;
+            const completionBonus = 500 + (this.cleanPass ? 300 : 0);
+            const finalTimeBonus = this.cleanPass ? 10.0 : 0;
+            this.score += completionBonus;
+            this.timeLeft = Math.min(99, this.timeLeft + finalTimeBonus);
+            for (const station of this.hypsometers) {
+              station.targetPressure = 0.92;
+            }
+            this.statusNotice = {
+              text: this.cleanPass
+                ? `Clean Elevation Complete! +${completionBonus} pts (+10s)`
+                : `Elevation Complete! +${completionBonus} pts`,
+              timer: 5.0,
+              color: "#34d399",
+            };
+          } else {
+            this.statusNotice = {
+              text: `Shaft ${hm.id}: ${this.elevationTargets[i].toFixed(1)}m  |  x${this.combo} Combo`,
+              timer: 2.6,
+              color: "#38bdf8",
+            };
+          }
+        } else {
+          hm.errorFlash = 1.0;
+          this.combo = 0;
+          this.cleanPass = false;
+          this.statusNotice = {
+            text: `Wrong order — Combo reset! Activate Node ${this.nextNodeIndex + 1}`,
+            timer: 2.2,
+            color: "#f59e0b",
+          };
+        }
+        break;
+      }
     }
   }
 
@@ -374,14 +519,93 @@ export class GameScene {
 
     // Determine nearby interactable prompt
     this.interactPrompt = null;
-    for (const pool of this.tidepools) {
-      if (Math.hypot(p.x - pool.x, p.y - pool.y) < pool.rx + 42) {
-        this.interactPrompt = { x: p.x, y: p.y - 34, label: "[E] Splash Tidepool" };
+    for (let i = 0; i < this.hypsometers.length; i++) {
+      const hm = this.hypsometers[i];
+      if (!hm.activated && Math.hypot(p.x - hm.nodeX, p.y - hm.nodeY) < 95) {
+        const label =
+          i === this.nextNodeIndex
+            ? `[E] Activate Node ${hm.id}`
+            : `[!] Need Node ${this.nextNodeIndex + 1} first`;
+        this.interactPrompt = { x: hm.nodeX, y: hm.nodeY - 30, label };
         break;
+      }
+    }
+    if (!this.interactPrompt) {
+      for (const pool of this.tidepools) {
+        if (Math.hypot(p.x - pool.x, p.y - pool.y) < pool.rx + 42) {
+          this.interactPrompt = { x: p.x, y: p.y - 34, label: "[E] Splash Tidepool" };
+          break;
+        }
       }
     }
     if (!this.interactPrompt && Math.hypot(p.x - this.crab.x, p.y - this.crab.y) < 120) {
       this.interactPrompt = { x: p.x, y: p.y - 34, label: "[E] Startle Crab" };
+    }
+
+    // Countdown timer and elevation beam progress
+    if (!this.sequenceComplete && !this.roundOver) {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (this.timeLeft <= 0) {
+        this.roundOver = true;
+        this.statusNotice = {
+          text: "Time Up! Press Reset to try again",
+          timer: 99,
+          color: "#f87171",
+        };
+      }
+    }
+    for (let i = 0; i < this.hypsometers.length; i++) {
+      const target = this.hypsometers[i].activated ? this.elevationTargets[i] : 0;
+      this.measuredHeights[i] += (target - this.measuredHeights[i]) * Math.min(1, dt * 3.2);
+    }
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 32 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    // Update hypsometer machines (pressure, boiling bubbles, steam, error flash)
+    if (this.statusNotice.timer > 0) {
+      this.statusNotice.timer = Math.max(0, this.statusNotice.timer - dt);
+    }
+    for (const hm of this.hypsometers) {
+      const targetHeat = hm.activated ? 1 : 0;
+      hm.heat += (targetHeat - hm.heat) * Math.min(1, dt * 2.2);
+      const jitter = hm.activated ? Math.sin(this.time * 9 + hm.boilPhase) * 0.025 : 0;
+      hm.pressure += (hm.targetPressure + jitter - hm.pressure) * Math.min(1, dt * 2.4);
+      hm.boilPhase += (hm.activated ? 8.5 : 1.5) * dt;
+      if (hm.errorFlash > 0) hm.errorFlash = Math.max(0, hm.errorFlash - dt * 2.6);
+
+      // Animate boiling bubbles inside barometric tube
+      const maxColH = 68;
+      for (const b of hm.tubeBubbles) {
+        b.y += b.speed * (hm.activated ? 2.4 : 0.3) * dt;
+        if (b.y > maxColH) {
+          b.y = 2;
+        }
+      }
+
+      // Emit wispy steam from top vent when active
+      if (hm.activated && Math.random() < dt * 7) {
+        hm.steam.push({
+          x: hm.x + (Math.random() - 0.5) * 6,
+          y: hm.y - 98,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -26 - Math.random() * 18,
+          r: 4 + Math.random() * 3,
+          life: 1.1,
+          maxLife: 1.1,
+        });
+      }
+      for (let i = hm.steam.length - 1; i >= 0; i--) {
+        const s = hm.steam[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.r += 7 * dt;
+        s.life -= dt;
+        if (s.life <= 0) hm.steam.splice(i, 1);
+      }
     }
 
     // Fade tidepool interaction glow
@@ -494,6 +718,7 @@ export class GameScene {
     this._drawOceanWaves(ctx, w, h);
     this._drawVerticalShafts(ctx, h);
     this._drawRockyShore(ctx, w, h);
+    this._drawHypsometers(ctx, w);
     this._drawTidepools(ctx);
     this._drawRipples(ctx);
     this._drawCrab(ctx);
@@ -737,6 +962,260 @@ export class GameScene {
     ctx.beginPath();
     ctx.ellipse(x - rx * 0.18, y - ry * 0.52, rx * 0.45, ry * 0.22, -0.15, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  _drawHypsometers(ctx, w) {
+    // Connection conduit pipes between sequential nodes (1 -> 2 -> 3)
+    for (let i = 0; i < this.hypsometers.length - 1; i++) {
+      const a = this.hypsometers[i];
+      const b = this.hypsometers[i + 1];
+      const connected = a.activated && b.activated;
+      const midX = (a.nodeX + b.nodeX) * 0.5;
+      const midY = Math.min(a.nodeY, b.nodeY) + 38;
+
+      ctx.save();
+      ctx.lineWidth = connected ? 5 : 3;
+      ctx.strokeStyle = connected ? "rgba(56, 189, 248, 0.85)" : "rgba(71, 85, 105, 0.7)";
+      ctx.beginPath();
+      ctx.moveTo(a.nodeX, a.nodeY);
+      ctx.quadraticCurveTo(midX, midY, b.nodeX, b.nodeY);
+      ctx.stroke();
+
+      // Animated energy pulse traveling along connected conduit
+      if (connected) {
+        const t = (this.time * 0.75 + i * 0.35) % 1;
+        const inv = 1 - t;
+        const px = inv * inv * a.nodeX + 2 * inv * t * midX + t * t * b.nodeX;
+        const py = inv * inv * a.nodeY + 2 * inv * t * midY + t * t * b.nodeY;
+        ctx.fillStyle = this.sequenceComplete ? "#34d399" : "#e0f2fe";
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Draw each hypsometer machine
+    for (let i = 0; i < this.hypsometers.length; i++) {
+      const hm = this.hypsometers[i];
+      const isNext = !hm.activated && i === this.nextNodeIndex;
+
+      // Steam puffs rising from top vent
+      for (const s of hm.steam) {
+        const a = Math.max(0, s.life / s.maxLife) * 0.35;
+        ctx.fillStyle = `rgba(224, 242, 254, ${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Base pedestal & boiler chamber
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(hm.x - 28, hm.y - 26, 56, 30, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Heating coil glow inside boiler chamber
+      if (hm.heat > 0.02) {
+        ctx.fillStyle = `rgba(251, 146, 60, ${hm.heat * (0.65 + 0.25 * Math.sin(hm.boilPhase))})`;
+        ctx.beginPath();
+        ctx.roundRect(hm.x - 16, hm.y - 16, 32, 12, 4);
+        ctx.fill();
+      }
+
+      // Barometric glass tube
+      const tubeX = hm.x - 10;
+      const tubeY = hm.y - 98;
+      const tubeW = 20;
+      const tubeH = 72;
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(tubeX, tubeY, tubeW, tubeH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Boiling liquid column inside tube
+      const colH = 12 + hm.pressure * 52;
+      const colY = tubeY + tubeH - colH - 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(tubeX + 2, tubeY + 2, tubeW - 4, tubeH - 4, 6);
+      ctx.clip();
+
+      const colGrad = ctx.createLinearGradient(0, colY, 0, tubeY + tubeH);
+      if (hm.activated) {
+        colGrad.addColorStop(0, "#38bdf8");
+        colGrad.addColorStop(1, "#0284c7");
+      } else {
+        colGrad.addColorStop(0, "#475569");
+        colGrad.addColorStop(1, "#334155");
+      }
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(tubeX + 2, colY, tubeW - 4, colH + 4);
+
+      // Rising boiling bubbles
+      ctx.fillStyle = hm.activated ? "rgba(224, 242, 254, 0.85)" : "rgba(148, 163, 184, 0.45)";
+      for (const b of hm.tubeBubbles) {
+        const by = tubeY + tubeH - 4 - b.y;
+        if (by >= colY) {
+          ctx.beginPath();
+          ctx.arc(hm.x + b.xOffset, by, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // Tube graduation ticks
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+      ctx.lineWidth = 1;
+      for (let t = 0; t <= 5; t++) {
+        const ty = tubeY + 10 + t * 10;
+        ctx.beginPath();
+        ctx.moveTo(tubeX + tubeW - 6, ty);
+        ctx.lineTo(tubeX + tubeW - 1, ty);
+        ctx.stroke();
+      }
+
+      // Pressure gauge dial on the right side
+      const gx = hm.x + 28;
+      const gy = hm.y - 54;
+      const gr = 14;
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gauge colored arc
+      ctx.strokeStyle = hm.pressure > 0.78 ? "#34d399" : "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr - 3, Math.PI * 0.75, Math.PI * 0.75 + hm.pressure * Math.PI * 1.5);
+      ctx.stroke();
+
+      // Gauge needle
+      const needleAngle = Math.PI * 0.75 + hm.pressure * Math.PI * 1.5;
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + Math.cos(needleAngle) * (gr - 4), gy + Math.sin(needleAngle) * (gr - 4));
+      ctx.stroke();
+
+      // Measurement node beacon at top of hypsometer
+      const nodePulse = isNext ? 1 + Math.sin(this.time * 5) * 0.16 : 1;
+      ctx.beginPath();
+      ctx.arc(hm.nodeX, hm.nodeY, 12 * nodePulse, 0, Math.PI * 2);
+      ctx.fillStyle = hm.errorFlash > 0
+        ? `rgba(245, 158, 11, ${0.5 + hm.errorFlash * 0.5})`
+        : hm.activated
+          ? this.sequenceComplete
+            ? "#34d399"
+            : "#38bdf8"
+          : isNext
+            ? "rgba(56, 189, 248, 0.35)"
+            : "rgba(30, 41, 59, 0.85)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = hm.activated ? "#e0f2fe" : isNext ? "#38bdf8" : "#64748b";
+      ctx.stroke();
+
+      ctx.fillStyle = hm.activated ? "#082f49" : "#f8fafc";
+      ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(hm.id), hm.nodeX, hm.nodeY + 0.5);
+
+      // Vertical elevation measurement beam rising into shaft when activated
+      if (hm.activated && this.measuredHeights[i] > 0.2) {
+        const beamH = (this.measuredHeights[i] / this.elevationTargets[i]) * 240;
+        const topY = hm.nodeY - beamH;
+        const beamGrad = ctx.createLinearGradient(hm.nodeX, hm.nodeY, hm.nodeX, topY);
+        beamGrad.addColorStop(0, "rgba(56, 189, 248, 0.7)");
+        beamGrad.addColorStop(1, "rgba(52, 211, 153, 0.15)");
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(hm.nodeX, hm.nodeY - 14);
+        ctx.lineTo(hm.nodeX, topY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Elevation marker tag
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.strokeStyle = this.sequenceComplete ? "#34d399" : "#38bdf8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(hm.nodeX - 28, topY - 12, 56, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+        ctx.fillText(`${this.measuredHeights[i].toFixed(1)}m`, hm.nodeX, topY - 2);
+      }
+    }
+
+    // Floating score/time bonus popups
+    for (const ft of this.floatingTexts) {
+      const a = Math.max(0, ft.life / ft.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = "700 13px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = ft.color;
+      ctx.textAlign = "center";
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    // Compact measurement progress bar at bottom center
+    const barW = 240;
+    const barH = 8;
+    const barX = (w - barW) / 2;
+    const barY = 696;
+    const progress = this.nextNodeIndex / this.hypsometers.length;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 4);
+    ctx.fill();
+    if (progress > 0) {
+      ctx.fillStyle = this.sequenceComplete ? "#34d399" : "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW * progress, barH, 4);
+      ctx.fill();
+    }
+
+    // Status banner for sequence feedback
+    if (this.statusNotice.timer > 0) {
+      const alpha = Math.min(1, this.statusNotice.timer * 1.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+      const text = this.statusNotice.text;
+      const tw = ctx.measureText(text).width + 24;
+      const tx = (w - tw) / 2;
+      const ty = 18;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx.strokeStyle = this.statusNotice.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tw, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, w / 2, ty + 15);
+      ctx.restore();
+    }
   }
 
   _drawTidepools(ctx) {

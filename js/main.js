@@ -9,11 +9,21 @@ const resetBtn = document.getElementById("resetBtn");
 const fpsDisplay = document.getElementById("fpsDisplay");
 const stateDisplay = document.getElementById("stateDisplay");
 const statusDot = document.getElementById("statusDot");
+const progressDisplay = document.getElementById("progressDisplay");
+const scoreDisplay = document.getElementById("scoreDisplay");
+const comboDisplay = document.getElementById("comboDisplay");
+const timerDisplay = document.getElementById("timerDisplay");
 
 const scene = new GameScene();
 
 const engine = new GameEngine(canvas, {
-  onUpdate: (dt, eng) => scene.update(dt, eng),
+  onUpdate: (dt, eng) => {
+    scene.update(dt, eng);
+    if (progressDisplay) progressDisplay.textContent = `${scene.nextNodeIndex}/${scene.hypsometers.length}`;
+    if (scoreDisplay) scoreDisplay.textContent = `${scene.score} pts`;
+    if (comboDisplay) comboDisplay.textContent = `x${Math.max(1, scene.combo)}`;
+    if (timerDisplay) timerDisplay.textContent = `${scene.timeLeft.toFixed(1)}s`;
+  },
   onRender: (ctx, eng) => scene.render(ctx, eng),
   onTelemetry: (state, fps) => {
     fpsDisplay.textContent = `${fps} FPS`;
