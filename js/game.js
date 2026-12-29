@@ -172,7 +172,53 @@ export class GameScene {
 
     // Level 2 challenging environment: 3 hypsometer nodes, 5 shafts, moon-tide eddies,
     // directional water currents, and temporarily blocked shafts.
-    if (this.level === 2) {
+    // Level 3 final underwater environment: 4 hypsometer nodes, 7 shafts,
+    // darker abyssal ocean visuals, bioluminescence, and glowing machinery.
+    if (this.level === 3) {
+      const makeBubbles = () =>
+        Array.from({ length: 12 }, (_, i) => ({
+          y: i * 6,
+          xOffset: ((i % 3) - 1) * 4,
+          r: 1.5 + (i % 3) * 0.7,
+          speed: 26 + (i % 4) * 10,
+        }));
+
+      this.hypsometers = [
+        { id: 1, label: "H-1", x: 180, y: 492, nodeX: 180, nodeY: 426, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 0, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 2, label: "H-2", x: 485, y: 472, nodeX: 485, nodeY: 406, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 0.9, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 3, label: "H-3", x: 795, y: 472, nodeX: 795, nodeY: 406, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 1.8, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 4, label: "H-4", x: 1100, y: 490, nodeX: 1100, nodeY: 424, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 2.7, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+      ];
+
+      this.measurementShafts = [
+        { id: 1, x: 180, baseY: 426, targetHeight: 8.5, measured: 0, active: false, blocked: false, blockTimer: 2.0 },
+        { id: 2, x: 332, baseY: 432, targetHeight: 12.0, measured: 0, active: false, blocked: false, blockTimer: 3.4 },
+        { id: 3, x: 485, baseY: 406, targetHeight: 15.5, measured: 0, active: false, blocked: false, blockTimer: 4.1 },
+        { id: 4, x: 640, baseY: 420, targetHeight: 19.0, measured: 0, active: false, blocked: false, blockTimer: 2.8 },
+        { id: 5, x: 795, baseY: 406, targetHeight: 22.5, measured: 0, active: false, blocked: false, blockTimer: 3.6 },
+        { id: 6, x: 948, baseY: 432, targetHeight: 26.0, measured: 0, active: false, blocked: false, blockTimer: 4.4 },
+        { id: 7, x: 1100, baseY: 424, targetHeight: 29.5, measured: 0, active: false, blocked: false, blockTimer: 3.1 },
+      ];
+
+      this.eddies = [
+        { x: 340, y: 310, baseX: 340, rangeX: 95, speed: 82, dir: 1, r: 44, phase: 0 },
+        { x: 640, y: 345, baseX: 640, rangeX: 130, speed: 92, dir: -1, r: 48, phase: 1.5 },
+        { x: 940, y: 300, baseX: 940, rangeX: 100, speed: 85, dir: 1, r: 44, phase: 3.1 },
+      ];
+
+      this.currents = [
+        { x: 220, y: 265, w: 320, h: 46, forceX: 170 },
+        { x: 740, y: 365, w: 340, h: 46, forceX: -175 },
+      ];
+
+      this.bioParticles = Array.from({ length: 32 }, (_, i) => ({
+        x: (i * 41) % w,
+        y: 120 + (i * 29) % (h - 160),
+        r: 1.5 + (i % 3) * 1.1,
+        speed: 10 + (i % 5) * 4,
+        phase: i * 0.7,
+      }));
+    } else if (this.level === 2) {
       const makeBubbles = () =>
         Array.from({ length: 10 }, (_, i) => ({
           y: i * 8,
@@ -742,7 +788,53 @@ export class GameScene {
     }
 
     // Update the vertical measurement shafts & Level 2 blocked-shaft cycles
-    if (this.level === 2) {
+    // Level 3 final underwater environment: 4 hypsometer nodes, 7 shafts,
+    // darker abyssal ocean visuals, bioluminescence, and glowing machinery.
+    if (this.level === 3) {
+      const makeBubbles = () =>
+        Array.from({ length: 12 }, (_, i) => ({
+          y: i * 6,
+          xOffset: ((i % 3) - 1) * 4,
+          r: 1.5 + (i % 3) * 0.7,
+          speed: 26 + (i % 4) * 10,
+        }));
+
+      this.hypsometers = [
+        { id: 1, label: "H-1", x: 180, y: 492, nodeX: 180, nodeY: 426, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 0, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 2, label: "H-2", x: 485, y: 472, nodeX: 485, nodeY: 406, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 0.9, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 3, label: "H-3", x: 795, y: 472, nodeX: 795, nodeY: 406, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 1.8, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+        { id: 4, label: "H-4", x: 1100, y: 490, nodeX: 1100, nodeY: 424, activated: false, pressure: 0.1, targetPressure: 0.1, heat: 0, boilPhase: 2.7, errorFlash: 0, leaking: false, leakFlash: 0, steam: [], tubeBubbles: makeBubbles() },
+      ];
+
+      this.measurementShafts = [
+        { id: 1, x: 180, baseY: 426, targetHeight: 8.5, measured: 0, active: false, blocked: false, blockTimer: 2.0 },
+        { id: 2, x: 332, baseY: 432, targetHeight: 12.0, measured: 0, active: false, blocked: false, blockTimer: 3.4 },
+        { id: 3, x: 485, baseY: 406, targetHeight: 15.5, measured: 0, active: false, blocked: false, blockTimer: 4.1 },
+        { id: 4, x: 640, baseY: 420, targetHeight: 19.0, measured: 0, active: false, blocked: false, blockTimer: 2.8 },
+        { id: 5, x: 795, baseY: 406, targetHeight: 22.5, measured: 0, active: false, blocked: false, blockTimer: 3.6 },
+        { id: 6, x: 948, baseY: 432, targetHeight: 26.0, measured: 0, active: false, blocked: false, blockTimer: 4.4 },
+        { id: 7, x: 1100, baseY: 424, targetHeight: 29.5, measured: 0, active: false, blocked: false, blockTimer: 3.1 },
+      ];
+
+      this.eddies = [
+        { x: 340, y: 310, baseX: 340, rangeX: 95, speed: 82, dir: 1, r: 44, phase: 0 },
+        { x: 640, y: 345, baseX: 640, rangeX: 130, speed: 92, dir: -1, r: 48, phase: 1.5 },
+        { x: 940, y: 300, baseX: 940, rangeX: 100, speed: 85, dir: 1, r: 44, phase: 3.1 },
+      ];
+
+      this.currents = [
+        { x: 220, y: 265, w: 320, h: 46, forceX: 170 },
+        { x: 740, y: 365, w: 340, h: 46, forceX: -175 },
+      ];
+
+      this.bioParticles = Array.from({ length: 32 }, (_, i) => ({
+        x: (i * 41) % w,
+        y: 120 + (i * 29) % (h - 160),
+        r: 1.5 + (i % 3) * 1.1,
+        speed: 10 + (i % 5) * 4,
+        phase: i * 0.7,
+      }));
+    } else if (this.level === 2) {
       this.measurementShafts[0].active = this.hypsometers[0].activated;
       this.measurementShafts[1].active = this.hypsometers[0].activated;
       this.measurementShafts[2].active = this.hypsometers[1].activated;
@@ -966,6 +1058,24 @@ export class GameScene {
     this._drawOceanWaves(ctx, w, h);
     this._drawVerticalShafts(ctx, h);
     this._drawRockyShore(ctx, w, h);
+
+    // Level 3 darker abyssal ocean overlay & bioluminescent particles
+    if (this.level === 3 && this.bioParticles) {
+      ctx.save();
+      ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
+      ctx.fillRect(0, 0, w, h);
+      for (const bp of this.bioParticles) {
+        const py = (bp.y - this.time * bp.speed) % h;
+        const y = py < 0 ? py + h : py;
+        const glow = 0.35 + 0.45 * Math.sin(this.time * 2.5 + bp.phase);
+        ctx.fillStyle = `rgba(45, 212, 191, ${glow})`;
+        ctx.beginPath();
+        ctx.arc(bp.x + Math.sin(this.time + bp.phase) * 8, y, bp.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     this._drawHypsometers(ctx, w);
     this.obstacleManager.render(ctx);
     this._drawTidepools(ctx);
