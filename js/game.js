@@ -1,4 +1,5 @@
 import { CONFIG } from "./config.js";
+import { ObstacleManager } from "./obstacles.js";
 
 /**
  * 2D Coastal Environment scene with sky, ocean-themed background,
@@ -172,6 +173,69 @@ export class GameScene {
     this.elevationTargets = [12.4, 18.6, 24.8]; // meters per shaft
     this.measuredHeights = [0, 0, 0];
     this.floatingTexts = [];
+
+    // Reusable obstacle system (patrolling sea mines & erupting steam geysers)
+    this.obstacleManager = new ObstacleManager([
+      {
+        id: "urchin-left",
+        type: "patrol",
+        x: 415,
+        y: 350,
+        radius: 18,
+        rangeX: 110,
+        speed: 95,
+        hitCooldown: 1.5,
+        knockback: 310,
+        timePenalty: 2.0,
+        warningText: "Warning: Sea urchin impact! (-2s)",
+      },
+      {
+        id: "urchin-right",
+        type: "patrol",
+        x: 845,
+        y: 315,
+        radius: 18,
+        rangeX: 120,
+        speed: 110,
+        dir: -1,
+        hitCooldown: 1.5,
+        knockback: 310,
+        timePenalty: 2.0,
+        warningText: "Warning: Sea urchin impact! (-2s)",
+      },
+      {
+        id: "geyser-mid",
+        type: "geyser",
+        x: 430,
+        y: 512,
+        width: 34,
+        height: 175,
+        cycleDuration: 4.8,
+        warningDuration: 1.2,
+        activeDuration: 1.2,
+        initialOffset: 1.1,
+        hitCooldown: 1.6,
+        knockback: 340,
+        timePenalty: 3.0,
+        warningText: "Warning: Steam geyser blast! (-3s)",
+      },
+      {
+        id: "geyser-east",
+        type: "geyser",
+        x: 860,
+        y: 510,
+        width: 34,
+        height: 175,
+        cycleDuration: 5.2,
+        warningDuration: 1.2,
+        activeDuration: 1.2,
+        initialOffset: 3.0,
+        hitCooldown: 1.6,
+        knockback: 340,
+        timePenalty: 3.0,
+        warningText: "Warning: Steam geyser blast! (-3s)",
+      },
+    ]);
 
     // Interactive kelp/anemones inside tidepools
     this.kelp = [
@@ -486,6 +550,11 @@ export class GameScene {
     // Solid boulder collision detection & resolution
     this._resolveBoulderCollisions();
 
+    // Update reusable obstacles (movement, warnings, collisions, cooldowns)
+    if (this.obstacleManager) {
+      this.obstacleManager.update(dt, p, this);
+    }
+
     // Update facing angle & squash-and-stretch animations
     const currentSpeed = Math.hypot(p.vx, p.vy);
     const moving = currentSpeed > 24;
@@ -719,6 +788,7 @@ export class GameScene {
     this._drawVerticalShafts(ctx, h);
     this._drawRockyShore(ctx, w, h);
     this._drawHypsometers(ctx, w);
+    this.obstacleManager.render(ctx);
     this._drawTidepools(ctx);
     this._drawRipples(ctx);
     this._drawCrab(ctx);
