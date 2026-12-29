@@ -262,6 +262,44 @@ export class GameScene {
       hm.leakFlash = 0;
     }
 
+    // Collapsing platforms (warning shake -> collapse -> automatic recovery)
+    this.collapsingPlatforms =
+      this.level >= 2
+        ? [
+            { x: 545, y: 492, w: 120, h: 16, state: "solid", timer: 0, shake: 0 },
+            { x: 920, y: 486, w: 110, h: 16, state: "solid", timer: 0, shake: 0 },
+          ]
+        : [];
+
+    // Sudden pressure-drop event (periodic warning + rapid drop + recovery)
+    this.pressureDrop = {
+      timer: this.level === 3 ? 7.0 : 12.0,
+      active: false,
+      duration: 0,
+    };
+
+    // Collapsing platforms with warning shake & recovery visual
+    for (const cp of this.collapsingPlatforms) {
+      if (cp.state === "collapsed") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
+        ctx.setLineDash([]);
+        ctx.restore();
+        continue;
+      }
+      ctx.save();
+      ctx.fillStyle = cp.state === "warning" ? "#b45309" : "#475569";
+      ctx.strokeStyle = cp.state === "warning" ? "#fde047" : "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cp.x + cp.shake, cp.y, cp.w, cp.h, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Rotating water-current barriers (timed opening & closing gates)
     this.rotatingBarriers =
       this.level >= 2
@@ -866,6 +904,75 @@ export class GameScene {
       shaft.measured += (target - shaft.measured) * Math.min(1, dt * 3.0);
     }
 
+    // Update collapsing platforms (touch -> warning shake -> collapse -> recover)
+    for (const cp of this.collapsingPlatforms) {
+      const touching =
+        p.x >= cp.x - p.radius * 0.4 &&
+        p.x <= cp.x + cp.w + p.radius * 0.4 &&
+        p.y >= cp.y - p.radius &&
+        p.y <= cp.y + cp.h + p.radius * 0.4;
+
+      if (cp.state === "solid" && touching) {
+        cp.state = "warning";
+        cp.timer = 1.1;
+        this.statusNotice = {
+          text: "Warning: Platform collapsing!",
+          timer: 1.4,
+          color: "#f59e0b",
+        };
+      } else if (cp.state === "warning") {
+        cp.timer -= dt;
+        cp.shake = Math.sin(this.time * 48) * 3.5;
+        if (cp.timer <= 0) {
+          cp.state = "collapsed";
+          cp.timer = 3.2;
+          cp.shake = 0;
+          if (touching) {
+            p.vy += 180;
+            this.combo = 0;
+          }
+        }
+      } else if (cp.state === "collapsed") {
+        cp.timer -= dt;
+        if (cp.timer <= 0) {
+          cp.state = "solid";
+        }
+      }
+    }
+
+    // Sudden pressure-drop event (warning + rapid drop + automatic recovery)
+    const pd = this.pressureDrop;
+    if (!this.sequenceComplete && !this.roundOver) {
+      if (pd.active) {
+        pd.duration -= dt;
+        for (const hm of this.hypsometers) {
+          if (hm.activated) {
+            hm.pressure = Math.max(0.08, hm.pressure - 0.16 * dt);
+          }
+        }
+        if (pd.duration <= 0) {
+          pd.active = false;
+          pd.timer = this.level === 3 ? 11.0 : 14.0;
+          this.statusNotice = {
+            text: "Pressure drop ended — recovering.",
+            timer: 1.8,
+            color: "#34d399",
+          };
+        }
+      } else {
+        pd.timer -= dt;
+        if (pd.timer <= 0) {
+          pd.active = true;
+          pd.duration = 2.2;
+          this.statusNotice = {
+            text: "ALERT: Sudden pressure drop across all tubes!",
+            timer: 2.2,
+            color: "#f87171",
+          };
+        }
+      }
+    }
+
     // Update rotating water-current barriers (timed open/close + collision detection)
     for (const b of this.rotatingBarriers) {
       b.timer += dt;
@@ -1398,6 +1505,44 @@ export class GameScene {
       const sheenX = pl.x + ((this.time * 55) % (pl.w - 30));
       ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
       ctx.fillRect(sheenX, pl.y + 3, 28, 3);
+      ctx.restore();
+    }
+
+    // Collapsing platforms (warning shake -> collapse -> automatic recovery)
+    this.collapsingPlatforms =
+      this.level >= 2
+        ? [
+            { x: 545, y: 492, w: 120, h: 16, state: "solid", timer: 0, shake: 0 },
+            { x: 920, y: 486, w: 110, h: 16, state: "solid", timer: 0, shake: 0 },
+          ]
+        : [];
+
+    // Sudden pressure-drop event (periodic warning + rapid drop + recovery)
+    this.pressureDrop = {
+      timer: this.level === 3 ? 7.0 : 12.0,
+      active: false,
+      duration: 0,
+    };
+
+    // Collapsing platforms with warning shake & recovery visual
+    for (const cp of this.collapsingPlatforms) {
+      if (cp.state === "collapsed") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
+        ctx.setLineDash([]);
+        ctx.restore();
+        continue;
+      }
+      ctx.save();
+      ctx.fillStyle = cp.state === "warning" ? "#b45309" : "#475569";
+      ctx.strokeStyle = cp.state === "warning" ? "#fde047" : "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cp.x + cp.shake, cp.y, cp.w, cp.h, 5);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
