@@ -26,6 +26,7 @@ const replayLevelBtn = document.getElementById("replayLevelBtn");
 
 let currentLevel = 1;
 let transitionShown = false;
+let totalScore = 0;
 
 const scene = new GameScene();
 
@@ -42,7 +43,7 @@ const engine = new GameEngine(canvas, {
     if (nodesDisplay) nodesDisplay.textContent = `Nodes: ${active}/${total}`;
     if (pressureDisplay) pressureDisplay.textContent = `Pressure: ${avgPressure}%`;
     if (progressDisplay) progressDisplay.textContent = `Progress: ${pct}%`;
-    if (scoreDisplay) scoreDisplay.textContent = `${scene.score} pts`;
+    if (scoreDisplay) scoreDisplay.textContent = `${totalScore + scene.score} pts`;
     if (comboDisplay) comboDisplay.textContent = `x${Math.max(1, scene.combo)}`;
     if (timerDisplay) {
       timerDisplay.textContent = `${scene.timeLeft.toFixed(1)}s`;
@@ -65,10 +66,11 @@ const engine = new GameEngine(canvas, {
       }
       if (transitionStats) {
         const passLabel = scene.cleanPass ? "Clean Pass" : "Completed";
-        transitionStats.textContent = `Score: ${scene.score} pts · Time Left: ${scene.timeLeft.toFixed(1)}s · ${passLabel}`;
+        const combined = totalScore + scene.score;
+        transitionStats.textContent = `Level Score: ${scene.score} pts · Total Score: ${combined} pts · Time Left: ${scene.timeLeft.toFixed(1)}s · ${passLabel}`;
       }
       if (nextLevelBtn) {
-        nextLevelBtn.textContent = currentLevel < 3 ? `Start Level ${currentLevel + 1}` : "Play Again";
+        nextLevelBtn.textContent = currentLevel < 3 ? `Start Level ${currentLevel + 1}` : "Restart All Levels";
       }
       levelTransitionOverlay.classList.remove("hidden");
     }
@@ -122,7 +124,13 @@ resetBtn.addEventListener("click", () => {
 
 if (nextLevelBtn) {
   nextLevelBtn.addEventListener("click", () => {
-    currentLevel = currentLevel < 3 ? currentLevel + 1 : 1;
+    if (currentLevel < 3) {
+      totalScore += scene.score;
+      currentLevel += 1;
+    } else {
+      totalScore = 0;
+      currentLevel = 1;
+    }
     transitionShown = false;
     if (levelTransitionOverlay) levelTransitionOverlay.classList.add("hidden");
     if (levelDisplay) {
