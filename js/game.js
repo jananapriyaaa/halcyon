@@ -94,25 +94,25 @@ export class GameScene {
       { x: 1010, y: 575, rx: 112, ry: 36, color: "#155e75", glow: 0 },
     ];
 
-    // Interactive hypsometer machines with barometric tubes, pressure gauges & measurement nodes
+    // Introductory level: 2 hypsometer nodes connected in sequence (1 -> 2)
     this.hypsometers = [
       {
         id: 1,
         label: "H-1",
-        x: 205,
-        y: 488,
-        nodeX: 205,
-        nodeY: 422,
+        x: 300,
+        y: 486,
+        nodeX: 300,
+        nodeY: 420,
         activated: false,
-        pressure: 0.08,
-        targetPressure: 0.08,
+        pressure: 0.1,
+        targetPressure: 0.1,
         heat: 0,
         boilPhase: 0,
         errorFlash: 0,
         steam: [],
         tubeBubbles: Array.from({ length: 10 }, (_, i) => ({
           y: i * 8,
-          xOffset: (i % 3 - 1) * 4,
+          xOffset: ((i % 3) - 1) * 4,
           r: 1.5 + (i % 3) * 0.7,
           speed: 22 + (i % 4) * 10,
         })),
@@ -120,49 +120,49 @@ export class GameScene {
       {
         id: 2,
         label: "H-2",
-        x: 640,
-        y: 472,
-        nodeX: 640,
-        nodeY: 406,
+        x: 960,
+        y: 480,
+        nodeX: 960,
+        nodeY: 414,
         activated: false,
-        pressure: 0.08,
-        targetPressure: 0.08,
+        pressure: 0.1,
+        targetPressure: 0.1,
         heat: 0,
         boilPhase: 1.2,
         errorFlash: 0,
         steam: [],
         tubeBubbles: Array.from({ length: 10 }, (_, i) => ({
           y: i * 8,
-          xOffset: (i % 3 - 1) * 4,
+          xOffset: ((i % 3) - 1) * 4,
           r: 1.5 + (i % 3) * 0.7,
           speed: 24 + (i % 4) * 10,
         })),
       },
-      {
-        id: 3,
-        label: "H-3",
-        x: 1055,
-        y: 482,
-        nodeX: 1055,
-        nodeY: 416,
-        activated: false,
-        pressure: 0.08,
-        targetPressure: 0.08,
-        heat: 0,
-        boilPhase: 2.4,
-        errorFlash: 0,
-        steam: [],
-        tubeBubbles: Array.from({ length: 10 }, (_, i) => ({
-          y: i * 8,
-          xOffset: (i % 3 - 1) * 4,
-          r: 1.5 + (i % 3) * 0.7,
-          speed: 26 + (i % 4) * 10,
-        })),
-      },
     ];
-    this.nextNodeIndex = 0; // Sequence: 1 -> 2 -> 3
+    this.nextNodeIndex = 0; // Sequence: 1 -> 2
     this.sequenceComplete = false;
     this.statusNotice = { text: "", timer: 0, color: "#38bdf8" };
+
+    // Three vertical measurement shafts (measured as nodes connect)
+    this.measurementShafts = [
+      { id: 1, x: 300, baseY: 420, targetHeight: 12.4, measured: 0, active: false },
+      { id: 2, x: 640, baseY: 430, targetHeight: 18.6, measured: 0, active: false },
+      { id: 3, x: 960, baseY: 414, targetHeight: 24.8, measured: 0, active: false },
+    ];
+
+    // Slippery wet platforms (dramatically reduce player friction while crossing)
+    this.slipperyPlatforms = [
+      { x: 420, y: 458, w: 170, h: 18 },
+      { x: 690, y: 448, w: 170, h: 18 },
+    ];
+    this.onSlipperySurface = false;
+
+    // Temporary pressure fluctuation obstacle timer
+    this.pressureFluctuation = {
+      timer: 6.0, // seconds until next fluctuation
+      duration: 0, // > 0 while active
+      strength: 0,
+    };
 
     // Elevation measurement, combo scoring & countdown timer
     this.score = 0;
@@ -170,8 +170,8 @@ export class GameScene {
     this.cleanPass = true;
     this.timeLeft = 45.0;
     this.roundOver = false;
-    this.elevationTargets = [12.4, 18.6, 24.8]; // meters per shaft
-    this.measuredHeights = [0, 0, 0];
+    this.elevationTargets = [12.4, 24.8];
+    this.measuredHeights = [0, 0];
     this.floatingTexts = [];
 
     // Reusable obstacle system (patrolling sea mines & erupting steam geysers)
@@ -512,8 +512,16 @@ export class GameScene {
       }
     }
 
-    // Apply smooth friction/damping
-    const damping = Math.exp(-CONFIG.player.friction * dt);
+    // Apply smooth friction/damping (reduced on slippery wet platforms)
+    this.onSlipperySurface = this.slipperyPlatforms.some(
+      (pl) =>
+        p.x >= pl.x - p.radius * 0.4 &&
+        p.x <= pl.x + pl.w + p.radius * 0.4 &&
+        p.y >= pl.y - p.radius &&
+        p.y <= pl.y + pl.h + p.radius * 0.5
+    );
+    const activeFriction = this.onSlipperySurface ? 1.15 : CONFIG.player.friction;
+    const damping = Math.exp(-activeFriction * dt);
     p.vx *= damping;
     p.vy *= damping;
 
@@ -634,6 +642,38 @@ export class GameScene {
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
+    // Update temporary pressure fluctuations
+    const pf = this.pressureFluctuation;
+    if (!this.sequenceComplete && !this.roundOver) {
+      if (pf.duration > 0) {
+        pf.duration = Math.max(0, pf.duration - dt);
+        pf.strength = Math.sin(this.time * 12) * 0.22;
+      } else {
+        pf.timer -= dt;
+        pf.strength *= Math.exp(-5 * dt);
+        if (pf.timer <= 0) {
+          pf.duration = 2.6;
+          pf.timer = 9.0;
+          this.statusNotice = {
+            text: "Warning: Temporary pressure fluctuation!",
+            timer: 2.2,
+            color: "#f59e0b",
+          };
+        }
+      }
+    } else {
+      pf.strength = 0;
+    }
+
+    // Update the three vertical measurement shafts
+    this.measurementShafts[0].active = this.hypsometers[0].activated;
+    this.measurementShafts[1].active = this.sequenceComplete || this.hypsometers[0].activated;
+    this.measurementShafts[2].active = this.hypsometers[1].activated;
+    for (const shaft of this.measurementShafts) {
+      const target = shaft.active ? shaft.targetHeight : 0;
+      shaft.measured += (target - shaft.measured) * Math.min(1, dt * 3.0);
+    }
+
     // Update hypsometer machines (pressure, boiling bubbles, steam, error flash)
     if (this.statusNotice.timer > 0) {
       this.statusNotice.timer = Math.max(0, this.statusNotice.timer - dt);
@@ -642,7 +682,8 @@ export class GameScene {
       const targetHeat = hm.activated ? 1 : 0;
       hm.heat += (targetHeat - hm.heat) * Math.min(1, dt * 2.2);
       const jitter = hm.activated ? Math.sin(this.time * 9 + hm.boilPhase) * 0.025 : 0;
-      hm.pressure += (hm.targetPressure + jitter - hm.pressure) * Math.min(1, dt * 2.4);
+      const desired = Math.max(0.05, Math.min(0.98, hm.targetPressure + jitter + pf.strength));
+      hm.pressure += (desired - hm.pressure) * Math.min(1, dt * 2.4);
       hm.boilPhase += (hm.activated ? 8.5 : 1.5) * dt;
       if (hm.errorFlash > 0) hm.errorFlash = Math.max(0, hm.errorFlash - dt * 2.6);
 
@@ -1035,7 +1076,61 @@ export class GameScene {
   }
 
   _drawHypsometers(ctx, w) {
-    // Connection conduit pipes between sequential nodes (1 -> 2 -> 3)
+    // Slippery wet platforms with shimmering surface sheen
+    for (const pl of this.slipperyPlatforms) {
+      ctx.save();
+      const pGrad = ctx.createLinearGradient(pl.x, pl.y, pl.x, pl.y + pl.h);
+      pGrad.addColorStop(0, "rgba(125, 211, 252, 0.85)");
+      pGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.7)");
+      pGrad.addColorStop(1, "rgba(30, 41, 59, 0.92)");
+      ctx.fillStyle = pGrad;
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.75)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated sheen highlight
+      const sheenX = pl.x + ((this.time * 55) % (pl.w - 30));
+      ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.fillRect(sheenX, pl.y + 3, 28, 3);
+      ctx.restore();
+    }
+
+    // Three vertical measurement shafts (with live elevation readouts)
+    for (const shaft of this.measurementShafts) {
+      if (shaft.active && shaft.measured > 0.2) {
+        const beamH = (shaft.measured / shaft.targetHeight) * 230;
+        const topY = shaft.baseY - beamH;
+        const beamGrad = ctx.createLinearGradient(shaft.x, shaft.baseY, shaft.x, topY);
+        beamGrad.addColorStop(0, "rgba(56, 189, 248, 0.7)");
+        beamGrad.addColorStop(1, "rgba(52, 211, 153, 0.15)");
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(shaft.x, shaft.baseY - 12);
+        ctx.lineTo(shaft.x, topY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.strokeStyle = this.sequenceComplete ? "#34d399" : "#38bdf8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(shaft.x - 28, topY - 12, 56, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${shaft.measured.toFixed(1)}m`, shaft.x, topY - 2);
+      }
+    }
+
+    // Connection conduit pipes between sequential nodes (1 -> 2)
     for (let i = 0; i < this.hypsometers.length - 1; i++) {
       const a = this.hypsometers[i];
       const b = this.hypsometers[i + 1];
