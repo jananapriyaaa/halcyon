@@ -209,6 +209,13 @@ export class GameScene {
       this.currents = [];
     }
 
+    // Pressure leakage state & repair bonus timer
+    this.leakTimer = this.level === 2 ? 5.5 : 8.5;
+    for (const hm of this.hypsometers) {
+      hm.leaking = false;
+      hm.leakFlash = 0;
+    }
+
     // Elevation measurement, combo scoring & countdown timer
     this.score = 0;
     this.combo = 0;
@@ -394,10 +401,30 @@ export class GameScene {
       this.crab.scurryTimer = 1.0;
     }
 
-    // Activate hypsometer measurement node in sequence (1 -> 2 -> 3)
+    // Repair leaking hypsometer node OR activate next node in sequence
     for (let i = 0; i < this.hypsometers.length; i++) {
       const hm = this.hypsometers[i];
       const d = Math.hypot(x - hm.nodeX, y - hm.nodeY);
+      if (d <= maxR * 0.95 && hm.leaking) {
+        hm.leaking = false;
+        hm.targetPressure = Math.max(hm.targetPressure, 0.78);
+        this.score += 75;
+        this.floatingTexts.push({
+          x: hm.nodeX,
+          y: hm.nodeY - 26,
+          text: "+75  Repaired!",
+          color: "#34d399",
+          life: 1.2,
+          maxLife: 1.2,
+        });
+        this.statusNotice = {
+          text: `Node ${hm.id} leak repaired! Pressure recovering.`,
+          timer: 2.0,
+          color: "#34d399",
+        };
+        this._spawnRipple(hm.nodeX, hm.nodeY, 56);
+        break;
+      }
       if (d <= maxR * 0.95 && !hm.activated) {
         if (this.roundOver) break;
         if (i === this.nextNodeIndex) {
@@ -639,10 +666,14 @@ export class GameScene {
       }
     }
 
-    // Determine nearby interactable prompt
+      // Determine nearby interactable prompt
     this.interactPrompt = null;
     for (let i = 0; i < this.hypsometers.length; i++) {
       const hm = this.hypsometers[i];
+      if (hm.leaking && Math.hypot(p.x - hm.nodeX, p.y - hm.nodeY) < 100) {
+        this.interactPrompt = { x: hm.nodeX, y: hm.nodeY - 32, label: `[E] Repair ${hm.label} Leak` };
+        break;
+      }
       if (!hm.activated && Math.hypot(p.x - hm.nodeX, p.y - hm.nodeY) < 95) {
         const label =
           i === this.nextNodeIndex
@@ -758,16 +789,39 @@ export class GameScene {
       }
     }
 
-    // Update hypsometer machines (pressure, boiling bubbles, steam, error flash)
+    // Timed pressure leakage & gradual pressure loss on active hypsometers
+    if (!this.sequenceComplete && !this.roundOver) {
+      const activeNodes = this.hypsometers.filter((h) => h.activated && !h.leaking);
+      if (activeNodes.length > 0) {
+        this.leakTimer -= dt;
+        if (this.leakTimer <= 0) {
+          const target = activeNodes[Math.floor(Math.random() * activeNodes.length)];
+          target.leaking = true;
+          this.leakTimer = this.level === 2 ? 6.5 : 9.5;
+          this.statusNotice = {
+            text: `Warning: Pressure leak at ${target.label}! Press [E] to repair`,
+            timer: 2.8,
+            color: "#f59e0b",
+          };
+        }
+      }
+    }
+
+    // Update hypsometer machines (pressure, leaks, boiling bubbles, steam, error flash)
     if (this.statusNotice.timer > 0) {
       this.statusNotice.timer = Math.max(0, this.statusNotice.timer - dt);
     }
     for (const hm of this.hypsometers) {
       const targetHeat = hm.activated ? 1 : 0;
       hm.heat += (targetHeat - hm.heat) * Math.min(1, dt * 2.2);
-      const jitter = hm.activated ? Math.sin(this.time * 9 + hm.boilPhase) * 0.025 : 0;
-      const desired = Math.max(0.05, Math.min(0.98, hm.targetPressure + jitter + pf.strength));
-      hm.pressure += (desired - hm.pressure) * Math.min(1, dt * 2.4);
+      if (hm.leaking) {
+        hm.leakFlash += dt * 7;
+        hm.pressure = Math.max(0.08, hm.pressure - (this.level === 2 ? 0.085 : 0.06) * dt);
+      } else {
+        const jitter = hm.activated ? Math.sin(this.time * 9 + hm.boilPhase) * 0.025 : 0;
+        const desired = Math.max(0.05, Math.min(0.98, hm.targetPressure + jitter + pf.strength));
+        hm.pressure += (desired - hm.pressure) * Math.min(1, dt * 2.4);
+      }
       hm.boilPhase += (hm.activated ? 8.5 : 1.5) * dt;
       if (hm.errorFlash > 0) hm.errorFlash = Math.max(0, hm.errorFlash - dt * 2.6);
 
@@ -1310,6 +1364,26 @@ export class GameScene {
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Visible leak warning badge on leaking hypsometer
+      if (hm.leaking) {
+        const pulse = 0.7 + 0.3 * Math.sin(hm.leakFlash);
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = "rgba(220, 38, 38, 0.9)";
+        ctx.strokeStyle = "#fecaca";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(hm.nodeX - 30, hm.y - 126, 60, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("LEAK! [E]", hm.nodeX, hm.y - 117);
+        ctx.restore();
       }
 
       // Base pedestal & boiler chamber
