@@ -16,15 +16,34 @@ export class GameScene {
 
     this.time = 0;
 
-    // Player lantern/orb that can glide through the coastal scene
+    // Player lantern/orb with smooth velocity-based physics and animation state
     this.player = {
       x: w * 0.5,
       y: CONFIG.environment.waterBaseY - 12,
+      vx: 0,
+      vy: 0,
+      angle: 0,
       radius: CONFIG.player.radius,
-      speed: CONFIG.player.speed,
       color: CONFIG.player.color,
-      bobPhase: 0,
+      squashX: 1,
+      squashY: 1,
+      animPhase: 0,
+      pulseCooldown: 0,
     };
+
+    // Optional mouse target when user clicks on the canvas
+    this.moveTarget = null;
+    this.interactionPulses = [];
+    this.interactPrompt = null; // { x, y, label }
+    this._wasEPressed = false;
+    this._wasPointerDown = false;
+
+    // Solid boulder colliders (shared between rendering and collision detection)
+    this.boulders = [
+      { x: 85, y: 565, rx: 105, ry: 68, topColor: "#475569", bottomColor: "#1e293b" },
+      { x: 500, y: 565, rx: 82, ry: 34, topColor: "#475569", bottomColor: "#1e293b" },
+      { x: 1195, y: 555, rx: 115, ry: 74, topColor: "#475569", bottomColor: "#1e293b" },
+    ];
 
     this.trail = [];
     this.ripples = [];
@@ -69,9 +88,9 @@ export class GameScene {
 
     // Interactive tidepool definitions
     this.tidepools = [
-      { x: 315, y: 585, rx: 132, ry: 42, color: "#0c4a6e" },
-      { x: 675, y: 615, rx: 168, ry: 50, color: "#0e7490" },
-      { x: 1010, y: 575, rx: 112, ry: 36, color: "#155e75" },
+      { x: 315, y: 585, rx: 132, ry: 42, color: "#0c4a6e", glow: 0 },
+      { x: 675, y: 615, rx: 168, ry: 50, color: "#0e7490", glow: 0 },
+      { x: 1010, y: 575, rx: 112, ry: 36, color: "#155e75", glow: 0 },
     ];
 
     // Interactive kelp/anemones inside tidepools
@@ -143,52 +162,240 @@ export class GameScene {
     return false;
   }
 
+  _triggerInteraction(x, y) {
+    if (this.player.pulseCooldown > 0) return;
+    this.player.pulseCooldown = 0.35;
+
+    const maxR = CONFIG.player.interactRadius;
+    this.interactionPulses.push({ x, y, r: 8, maxRadius: maxR, alpha: 0.95 });
+    this._spawnRipple(x, y, maxR * 0.85);
+    this._spawnSplash(x, y, 8);
+
+    // Activate nearby tidepools
+    for (const pool of this.tidepools) {
+      const dist = Math.hypot(x - pool.x, y - pool.y);
+      if (dist < pool.rx + maxR * 0.65) {
+        pool.glow = 1.0;
+        this._spawnRipple(pool.x, pool.y, pool.rx * 0.72);
+      }
+    }
+
+    // Startle nearby seagulls
+    for (const bird of this.birds) {
+      const dist = Math.hypot(x - bird.x, y - bird.y);
+      if (dist < maxR * 1.9) {
+        bird.startleTimer = 1.9;
+        bird.vy = -70;
+        bird.vx = bird.x >= x ? 115 : -115;
+      }
+    }
+
+    // Push nearby kelp
+    for (const k of this.kelp) {
+      const dist = Math.hypot(x - k.x, y - k.y);
+      if (dist < maxR * 1.2) {
+        k.bend += Math.sign(k.x - x || 1) * 34;
+      }
+    }
+
+    // Scurry crab
+    const crabDist = Math.hypot(x - this.crab.x, y - this.crab.y);
+    if (crabDist < maxR * 1.4) {
+      this.crab.vx = this.crab.x >= x ? 165 : -165;
+      this.crab.scurryTimer = 1.0;
+    }
+  }
+
+  _resolveBoulderCollisions() {
+    const p = this.player;
+    for (const b of this.boulders) {
+      // Expand ellipse by player radius for smooth circle-vs-ellipse check
+      const rx = b.rx + p.radius;
+      const ry = b.ry + p.radius;
+      const dx = p.x - b.x;
+      const dy = p.y - b.y;
+      const norm = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+
+      if (norm < 1 && norm > 0.0001) {
+        const scale = 1 / Math.sqrt(norm);
+        const targetX = b.x + dx * scale;
+        const targetY = b.y + dy * scale;
+
+        // Push player smoothly outside the boulder
+        p.x = targetX;
+        p.y = targetY;
+
+        // Compute outward surface normal and remove inward velocity component
+        const nx = (dx / (rx * rx));
+        const ny = (dy / (ry * ry));
+        const nLen = Math.hypot(nx, ny) || 1;
+        const unx = nx / nLen;
+        const uny = ny / nLen;
+
+        const vn = p.vx * unx + p.vy * uny;
+        if (vn < 0) {
+          p.vx -= vn * unx * 1.25;
+          p.vy -= vn * uny * 1.25;
+          p.squashX = 0.85;
+          p.squashY = 1.15;
+        }
+      }
+    }
+  }
+
   update(dt, engine) {
     this.time += dt;
     const w = engine.width;
     const h = engine.height;
+    const p = this.player;
 
-    // Player movement (WASD / Arrows / pointer drag)
-    let dx = 0;
-    let dy = 0;
+    if (p.pulseCooldown > 0) p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
 
-    if (engine.keys.has("arrowleft") || engine.keys.has("a")) dx -= 1;
-    if (engine.keys.has("arrowright") || engine.keys.has("d")) dx += 1;
-    if (engine.keys.has("arrowup") || engine.keys.has("w")) dy -= 1;
-    if (engine.keys.has("arrowdown") || engine.keys.has("s")) dy += 1;
+    // Keyboard input direction
+    let ix = 0;
+    let iy = 0;
+    if (engine.keys.has("arrowleft") || engine.keys.has("a")) ix -= 1;
+    if (engine.keys.has("arrowright") || engine.keys.has("d")) ix += 1;
+    if (engine.keys.has("arrowup") || engine.keys.has("w")) iy -= 1;
+    if (engine.keys.has("arrowdown") || engine.keys.has("s")) iy += 1;
 
-    let moving = false;
-    if (dx !== 0 || dy !== 0) {
-      const len = Math.hypot(dx, dy);
-      this.player.x += (dx / len) * this.player.speed * dt;
-      this.player.y += (dy / len) * this.player.speed * dt;
-      moving = true;
-    } else if (engine.pointer.active) {
-      const toX = engine.pointer.x - this.player.x;
-      const toY = engine.pointer.y - this.player.y;
-      const dist = Math.hypot(toX, toY);
-      if (dist > 4) {
-        const step = Math.min(dist, this.player.speed * dt);
-        this.player.x += (toX / dist) * step;
-        this.player.y += (toY / dist) * step;
-        moving = true;
+    const isBoosting = engine.keys.has("shift");
+    const maxSpeed = isBoosting ? CONFIG.player.boostSpeed : CONFIG.player.maxSpeed;
+    const accel = CONFIG.player.acceleration * (isBoosting ? 1.35 : 1);
+
+    // Edge-triggered pointer click sets a target destination (and interacts if close)
+    const pointerJustPressed = engine.pointer.active && !this._wasPointerDown;
+    this._wasPointerDown = engine.pointer.active;
+    if (pointerJustPressed) {
+      const clickDist = Math.hypot(engine.pointer.x - p.x, engine.pointer.y - p.y);
+      if (clickDist <= p.radius * 2.4) {
+        this._triggerInteraction(p.x, p.y);
+      } else {
+        this.moveTarget = { x: engine.pointer.x, y: engine.pointer.y };
+        this._spawnRipple(engine.pointer.x, engine.pointer.y, 28);
       }
     }
 
-    const r = this.player.radius;
-    this.player.x = Math.max(r, Math.min(w - r, this.player.x));
-    this.player.y = Math.max(r, Math.min(h - r, this.player.y));
+    // Apply smooth acceleration from keyboard or mouse
+    if (ix !== 0 || iy !== 0) {
+      this.moveTarget = null;
+      const len = Math.hypot(ix, iy);
+      p.vx += (ix / len) * accel * dt;
+      p.vy += (iy / len) * accel * dt;
+    } else if (engine.pointer.active) {
+      this.moveTarget = null;
+      const toX = engine.pointer.x - p.x;
+      const toY = engine.pointer.y - p.y;
+      const dist = Math.hypot(toX, toY);
+      if (dist > 8) {
+        p.vx += (toX / dist) * accel * dt;
+        p.vy += (toY / dist) * accel * dt;
+      }
+    } else if (this.moveTarget) {
+      const toX = this.moveTarget.x - p.x;
+      const toY = this.moveTarget.y - p.y;
+      const dist = Math.hypot(toX, toY);
+      if (dist > 10) {
+        p.vx += (toX / dist) * accel * 0.9 * dt;
+        p.vy += (toY / dist) * accel * 0.9 * dt;
+      } else {
+        this.moveTarget = null;
+      }
+    }
+
+    // Apply smooth friction/damping
+    const damping = Math.exp(-CONFIG.player.friction * dt);
+    p.vx *= damping;
+    p.vy *= damping;
+
+    // Clamp max speed
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed > maxSpeed) {
+      p.vx = (p.vx / speed) * maxSpeed;
+      p.vy = (p.vy / speed) * maxSpeed;
+    }
+
+    // Integrate position
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Boundary restrictions with soft bounce
+    const r = p.radius;
+    const minY = r + 14;
+    const maxY = h - r - 6;
+    if (p.x < r) {
+      p.x = r;
+      p.vx = Math.abs(p.vx) * 0.35;
+    } else if (p.x > w - r) {
+      p.x = w - r;
+      p.vx = -Math.abs(p.vx) * 0.35;
+    }
+    if (p.y < minY) {
+      p.y = minY;
+      p.vy = Math.abs(p.vy) * 0.35;
+    } else if (p.y > maxY) {
+      p.y = maxY;
+      p.vy = -Math.abs(p.vy) * 0.35;
+    }
+
+    // Solid boulder collision detection & resolution
+    this._resolveBoulderCollisions();
+
+    // Update facing angle & squash-and-stretch animations
+    const currentSpeed = Math.hypot(p.vx, p.vy);
+    const moving = currentSpeed > 24;
+    if (moving) {
+      p.angle = Math.atan2(p.vy, p.vx);
+    }
+    const stretch = Math.min(0.24, currentSpeed / 1800);
+    p.squashX += (1 + stretch - p.squashX) * Math.min(1, dt * 12);
+    p.squashY += (1 - stretch * 0.7 - p.squashY) * Math.min(1, dt * 12);
+    p.animPhase += (3.2 + currentSpeed * 0.025) * dt;
+
+    // Edge-triggered interaction key [E]
+    const ePressed = engine.keys.has("e");
+    if (ePressed && !this._wasEPressed) {
+      this._triggerInteraction(p.x, p.y);
+    }
+    this._wasEPressed = ePressed;
 
     // Motion trail
-    this.trail.push({ x: this.player.x, y: this.player.y });
+    this.trail.push({ x: p.x, y: p.y });
     if (this.trail.length > 16) this.trail.shift();
 
     // Interactive ripples and splashes when moving through water or tidepools
-    if (moving && this._isInWaterOrPool(this.player.x, this.player.y)) {
+    if (moving && this._isInWaterOrPool(p.x, p.y)) {
       if (this.time - this._lastRippleTime > 0.12) {
-        this._spawnRipple(this.player.x, this.player.y, 58);
-        this._spawnSplash(this.player.x, this.player.y, 2);
+        this._spawnRipple(p.x, p.y, 58);
+        this._spawnSplash(p.x, p.y, 2);
         this._lastRippleTime = this.time;
+      }
+    }
+
+    // Determine nearby interactable prompt
+    this.interactPrompt = null;
+    for (const pool of this.tidepools) {
+      if (Math.hypot(p.x - pool.x, p.y - pool.y) < pool.rx + 42) {
+        this.interactPrompt = { x: p.x, y: p.y - 34, label: "[E] Splash Tidepool" };
+        break;
+      }
+    }
+    if (!this.interactPrompt && Math.hypot(p.x - this.crab.x, p.y - this.crab.y) < 120) {
+      this.interactPrompt = { x: p.x, y: p.y - 34, label: "[E] Startle Crab" };
+    }
+
+    // Fade tidepool interaction glow
+    for (const pool of this.tidepools) {
+      if (pool.glow > 0) pool.glow = Math.max(0, pool.glow - dt * 0.9);
+    }
+
+    // Update interaction pulses
+    for (let i = this.interactionPulses.length - 1; i >= 0; i--) {
+      const pulse = this.interactionPulses[i];
+      pulse.r += 240 * dt;
+      pulse.alpha = Math.max(0, 1 - pulse.r / pulse.maxRadius);
+      if (pulse.r >= pulse.maxRadius) {
+        this.interactionPulses.splice(i, 1);
       }
     }
 
@@ -499,10 +706,10 @@ export class GameScene {
     ctx.closePath();
     ctx.fill();
 
-    // Individual boulder highlights on left and right edges
-    this._drawBoulder(ctx, 85, 565, 105, 68, "#475569", "#1e293b");
-    this._drawBoulder(ctx, 500, 565, 82, 34, "#475569", "#1e293b");
-    this._drawBoulder(ctx, 1195, 555, 115, 74, "#475569", "#1e293b");
+    // Individual boulder highlights (shared with collision detection)
+    for (const b of this.boulders) {
+      this._drawBoulder(ctx, b.x, b.y, b.rx, b.ry, b.topColor, b.bottomColor);
+    }
 
     // Subtle seafoam wash along the rocky shoreline edge
     const wash = Math.sin(this.time * 1.45) * 7;
@@ -564,12 +771,17 @@ export class GameScene {
       ctx.ellipse(pool.x, pool.y, pool.rx - 2, pool.ry - 2, 0, 0, Math.PI * 2);
       ctx.clip();
 
-      ctx.strokeStyle = "rgba(186, 230, 253, 0.24)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${0.24 + pool.glow * 0.45})`;
+      ctx.lineWidth = 2 + pool.glow * 2;
       const offset = Math.sin(this.time * 1.6 + pool.x * 0.01) * 18;
       ctx.beginPath();
       ctx.ellipse(pool.x + offset, pool.y - 6, pool.rx * 0.62, pool.ry * 0.42, 0, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (pool.glow > 0.01) {
+        ctx.fillStyle = `rgba(125, 211, 252, ${pool.glow * 0.25})`;
+        ctx.fillRect(pool.x - pool.rx, pool.y - pool.ry, pool.rx * 2, pool.ry * 2);
+      }
 
       ctx.restore();
     }
@@ -671,35 +883,97 @@ export class GameScene {
   }
 
   _drawPlayer(ctx) {
+    const p = this.player;
+
+    // Subtle target ring when moving toward a clicked position
+    if (this.moveTarget) {
+      const pulse = 1 + Math.sin(this.time * 6) * 0.15;
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(this.moveTarget.x, this.moveTarget.y, 10 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Interaction pulse rings
+    for (const pulse of this.interactionPulses) {
+      ctx.strokeStyle = `rgba(125, 211, 252, ${pulse.alpha * 0.85})`;
+      ctx.lineWidth = 3 * pulse.alpha + 1;
+      ctx.beginPath();
+      ctx.arc(pulse.x, pulse.y, pulse.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Soft glowing trail
     for (let i = 0; i < this.trail.length; i++) {
       const point = this.trail[i];
       const alpha = (i + 1) / this.trail.length;
       ctx.beginPath();
-      ctx.arc(point.x, point.y, this.player.radius * alpha * 0.75, 0, Math.PI * 2);
+      ctx.arc(point.x, point.y, p.radius * alpha * 0.72, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(186, 230, 253, ${alpha * 0.22})`;
       ctx.fill();
     }
 
+    const bob = Math.sin(p.animPhase) * 2.5;
+    const py = p.y + bob;
+
     // Outer lantern halo
-    const bob = Math.sin(this.time * 3.5) * 3;
-    const py = this.player.y + bob;
-    const glow = ctx.createRadialGradient(this.player.x, py, 2, this.player.x, py, this.player.radius * 2.8);
+    const glow = ctx.createRadialGradient(p.x, py, 2, p.x, py, p.radius * 2.8);
     glow.addColorStop(0, "rgba(224, 242, 254, 0.95)");
     glow.addColorStop(0.45, "rgba(56, 189, 248, 0.45)");
     glow.addColorStop(1, "rgba(56, 189, 248, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(this.player.x, py, this.player.radius * 2.8, 0, Math.PI * 2);
+    ctx.arc(p.x, py, p.radius * 2.8, 0, Math.PI * 2);
     ctx.fill();
+
+    // Animated player orb with rotation and squash & stretch
+    ctx.save();
+    ctx.translate(p.x, py);
+    ctx.rotate(p.angle);
+    ctx.scale(p.squashX, p.squashY);
 
     // Core orb
     ctx.beginPath();
-    ctx.arc(this.player.x, py, this.player.radius * 0.72, 0, Math.PI * 2);
-    ctx.fillStyle = this.player.color;
+    ctx.arc(0, 0, p.radius * 0.75, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = "#ffffff";
     ctx.stroke();
+
+    // Small glowing directional crest
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(p.radius * 0.35, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // On-canvas interaction prompt
+    if (this.interactPrompt) {
+      ctx.save();
+      ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+      const text = this.interactPrompt.label;
+      const metrics = ctx.measureText(text);
+      const pw = metrics.width + 16;
+      const ph = 24;
+      const px = Math.max(8, Math.min(CONFIG.logicalWidth - pw - 8, this.interactPrompt.x - pw / 2));
+      const ppy = Math.max(12, this.interactPrompt.y - ph / 2);
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(px, ppy, pw, ph, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, px + pw / 2, ppy + ph / 2);
+      ctx.restore();
+    }
   }
 }

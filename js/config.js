@@ -6,11 +6,15 @@ export const CONFIG = {
   // Clamp delta time (seconds) to avoid physics jumps when tab is backgrounded
   maxDeltaTime: 0.05,
 
-  // Demo player settings
+  // Player movement & physics settings
   player: {
     radius: 16,
-    speed: 340,
+    maxSpeed: 360,
+    boostSpeed: 520,
+    acceleration: 1850,
+    friction: 7.5,
     color: "#e0f2fe",
+    interactRadius: 115,
   },
 
   // Coastal environment settings
