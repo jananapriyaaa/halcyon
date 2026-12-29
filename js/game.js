@@ -262,6 +262,15 @@ export class GameScene {
       hm.leakFlash = 0;
     }
 
+    // Rotating water-current barriers (timed opening & closing gates)
+    this.rotatingBarriers =
+      this.level >= 2
+        ? [
+            { x: 430, y: 390, len: 88, angle: 0, targetAngle: 0, timer: 0, open: false, period: 3.2, cooldown: 0 },
+            { x: 850, y: 380, len: 88, angle: 0, targetAngle: 0, timer: 1.6, open: true, period: 3.2, cooldown: 0 },
+          ]
+        : [];
+
     // Elevation measurement, combo scoring & countdown timer
     this.score = 0;
     this.combo = 0;
@@ -857,6 +866,52 @@ export class GameScene {
       shaft.measured += (target - shaft.measured) * Math.min(1, dt * 3.0);
     }
 
+    // Update rotating water-current barriers (timed open/close + collision detection)
+    for (const b of this.rotatingBarriers) {
+      b.timer += dt;
+      if (b.timer >= b.period) {
+        b.timer = 0;
+        b.open = !b.open;
+      }
+      b.targetAngle = b.open ? -Math.PI * 0.48 : 0;
+      b.angle += (b.targetAngle - b.angle) * Math.min(1, dt * 4.5);
+      if (b.cooldown > 0) b.cooldown = Math.max(0, b.cooldown - dt);
+
+      // Segment-vs-circle collision detection against rotating barrier arm
+      const x1 = b.x - Math.cos(b.angle) * (b.len * 0.5);
+      const y1 = b.y - Math.sin(b.angle) * (b.len * 0.5);
+      const x2 = b.x + Math.cos(b.angle) * (b.len * 0.5);
+      const y2 = b.y + Math.sin(b.angle) * (b.len * 0.5);
+
+      const abx = x2 - x1;
+      const aby = y2 - y1;
+      const abLenSq = abx * abx + aby * aby || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - x1) * abx + (p.y - y1) * aby) / abLenSq));
+      const cx = x1 + t * abx;
+      const cy = y1 + t * aby;
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < p.radius + 7) {
+        const nx = dx / (dist || 1);
+        const ny = dy / (dist || 1);
+        p.x = cx + nx * (p.radius + 7);
+        p.y = cy + ny * (p.radius + 7);
+        p.vx = nx * 240;
+        p.vy = ny * 240;
+        if (b.cooldown <= 0 && !this.sequenceComplete && !this.roundOver) {
+          b.cooldown = 1.2;
+          this.combo = 0;
+          this.statusNotice = {
+            text: "Warning: Rotating current barrier blocked your path!",
+            timer: 1.8,
+            color: "#f59e0b",
+          };
+        }
+      }
+    }
+
     // Update Level 2 directional water currents
     for (const cur of this.currents) {
       if (p.x >= cur.x && p.x <= cur.x + cur.w && p.y >= cur.y && p.y <= cur.y + cur.h) {
@@ -1343,6 +1398,27 @@ export class GameScene {
       const sheenX = pl.x + ((this.time * 55) % (pl.w - 30));
       ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
       ctx.fillRect(sheenX, pl.y + 3, 28, 3);
+      ctx.restore();
+    }
+
+    // Rotating water-current barriers (timed opening & closing gates)
+    for (const b of this.rotatingBarriers) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.fillStyle = b.open ? "rgba(56, 189, 248, 0.55)" : "rgba(248, 113, 113, 0.72)";
+      ctx.strokeStyle = b.open ? "#bae6fd" : "#fecaca";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-b.len * 0.5, -6, b.len, 12, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pivot hub
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
