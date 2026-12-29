@@ -278,28 +278,6 @@ export class GameScene {
       duration: 0,
     };
 
-    // Collapsing platforms with warning shake & recovery visual
-    for (const cp of this.collapsingPlatforms) {
-      if (cp.state === "collapsed") {
-        ctx.save();
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-        ctx.setLineDash([5, 5]);
-        ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
-        ctx.setLineDash([]);
-        ctx.restore();
-        continue;
-      }
-      ctx.save();
-      ctx.fillStyle = cp.state === "warning" ? "#b45309" : "#475569";
-      ctx.strokeStyle = cp.state === "warning" ? "#fde047" : "#94a3b8";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(cp.x + cp.shake, cp.y, cp.w, cp.h, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
     // Rotating water-current barriers (timed opening & closing gates)
     this.rotatingBarriers =
       this.level >= 2
@@ -1507,22 +1485,6 @@ export class GameScene {
       ctx.fillRect(sheenX, pl.y + 3, 28, 3);
       ctx.restore();
     }
-
-    // Collapsing platforms (warning shake -> collapse -> automatic recovery)
-    this.collapsingPlatforms =
-      this.level >= 2
-        ? [
-            { x: 545, y: 492, w: 120, h: 16, state: "solid", timer: 0, shake: 0 },
-            { x: 920, y: 486, w: 110, h: 16, state: "solid", timer: 0, shake: 0 },
-          ]
-        : [];
-
-    // Sudden pressure-drop event (periodic warning + rapid drop + recovery)
-    this.pressureDrop = {
-      timer: this.level === 3 ? 7.0 : 12.0,
-      active: false,
-      duration: 0,
-    };
 
     // Collapsing platforms with warning shake & recovery visual
     for (const cp of this.collapsingPlatforms) {
