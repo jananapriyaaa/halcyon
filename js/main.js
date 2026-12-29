@@ -52,20 +52,23 @@ const engine = new GameEngine(canvas, {
     if (scene.sequenceComplete && !transitionShown && levelTransitionOverlay) {
       transitionShown = true;
       if (transitionTitle) {
-        transitionTitle.textContent = currentLevel === 1 ? "Level 1 Complete!" : "Level 2 Complete!";
+        transitionTitle.textContent = `Level ${currentLevel} Complete!`;
       }
       if (transitionSummary) {
-        transitionSummary.textContent =
-          currentLevel === 1
-            ? "All 3 shaft measurements complete. Level 2 — Deep Tide Survey is unlocked!"
-            : "All elevation measurements stabilized. Coastal survey complete!";
+        if (currentLevel === 1) {
+          transitionSummary.textContent = "All 3 shaft measurements complete. Level 2 — Deep Tide Survey is unlocked!";
+        } else if (currentLevel === 2) {
+          transitionSummary.textContent = "All 5 elevation measurements complete. Level 3 — Storm Surge Summit is unlocked!";
+        } else {
+          transitionSummary.textContent = "All coastal elevation surveys stabilized. You mastered Halcyon!";
+        }
       }
       if (transitionStats) {
         const passLabel = scene.cleanPass ? "Clean Pass" : "Completed";
         transitionStats.textContent = `Score: ${scene.score} pts · Time Left: ${scene.timeLeft.toFixed(1)}s · ${passLabel}`;
       }
       if (nextLevelBtn) {
-        nextLevelBtn.textContent = currentLevel === 1 ? "Start Level 2" : "Play Again";
+        nextLevelBtn.textContent = currentLevel < 3 ? `Start Level ${currentLevel + 1}` : "Play Again";
       }
       levelTransitionOverlay.classList.remove("hidden");
     }
@@ -119,11 +122,16 @@ resetBtn.addEventListener("click", () => {
 
 if (nextLevelBtn) {
   nextLevelBtn.addEventListener("click", () => {
-    currentLevel = currentLevel === 1 ? 2 : 1;
+    currentLevel = currentLevel < 3 ? currentLevel + 1 : 1;
     transitionShown = false;
     if (levelTransitionOverlay) levelTransitionOverlay.classList.add("hidden");
     if (levelDisplay) {
-      levelDisplay.textContent = currentLevel === 1 ? "Lvl 1 · Coastal Survey" : "Lvl 2 · Deep Tide Survey";
+      const names = {
+        1: "Lvl 1 · Coastal Survey",
+        2: "Lvl 2 · Deep Tide Survey",
+        3: "Lvl 3 · Storm Surge Summit",
+      };
+      levelDisplay.textContent = names[currentLevel] || names[1];
     }
     scene.loadLevel(currentLevel);
     engine.render();
